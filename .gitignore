@@ -16,3 +16,14 @@ Logs/
 
 # Misc
 .DS_Store
+# IDE / cache
+.vs/
+.vite/
+
+# Env
+OnlineDers-frontend/.env
+OnlineDers-frontend/.env.*
+
+# Playwright çıktıları
+OnlineDers-frontend/playwright-report/
+OnlineDers-frontend/test-results/
