@@ -3,7 +3,7 @@ on: [push, pull_request]
 
 jobs:
   test:
-    runs-on: windows-latest
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
 
@@ -15,48 +15,45 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Install FE deps
+      - name: Install deps
         working-directory: OnlineDers-frontend
         run: npm ci
 
       - name: Install Playwright
         working-directory: OnlineDers-frontend
-        run: npx playwright install --with-deps
+        run: npx playwright install
 
       - name: Build FE
         working-directory: OnlineDers-frontend
         run: npm run build
 
       - name: Copy FE dist to API wwwroot
-        run: node tools/copy-dist-to-api.js
+        run: node tools\copy-dist-to-api.js
 
       - name: Publish API
-        run: dotnet publish OnlineDers.API -c Release -p:PublishProfile=FolderProfile
+        run: dotnet publish OnlineDers.API -c Release -o publish
 
-      - name: Start API (Development, RateLimit off)
+      - name: Start API (Development, Sqlite, RateLimit off)
         shell: pwsh
         run: |
-          cd publish
           $env:ASPNETCORE_ENVIRONMENT="Development"
-          $env:RATELIMIT__ENABLED="false"
           $env:ASPNETCORE_URLS="http://127.0.0.1:5269"
-          $env:CONNECTIONSTRINGS__DEFAULTCONNECTION="Server=(localdb)\MSSQLLocalDB;Database=OnlineDersProjesi;Trusted_Connection=True;TrustServerCertificate=True"
-          $env:JWT__SECRET="dummy-secret-1234567890"
-          Start-Process -FilePath "dotnet" -ArgumentList "OnlineDers.API.dll" -NoNewWindow
+          $env:DB_PROVIDER="sqlite"
+          $env:CONNECTIONSTRINGS__SQLITECONNECTION="${{ runner.temp }}\\ci.db"
+          $env:RATELIMIT__ENABLED="false"
+          Start-Process -FilePath dotnet -ArgumentList "OnlineDers.API.dll" -WorkingDirectory "publish" -NoNewWindow
           $ok=$false
-          for ($i=0; $i -lt 40; $i++) {
-            try {
-              Invoke-RestMethod http://127.0.0.1:5269/health | Out-Null
-              $ok=$true; break
-            } catch { Start-Sleep -Seconds 2 }
+          for ($i=0; $i -lt 60; $i++) {
+            try { iwr http://127.0.0.1:5269/health -UseBasicParsing | Out-Null; $ok=$true; break } catch { Start-Sleep 1 }
           }
-          if (-not $ok) { throw "API health failed" }
+          if (-not $ok) { throw "API did not become healthy in time." }
 
       - name: Run E2E
         working-directory: OnlineDers-frontend
-        env:
-          E2E_BASE_URL: "http://127.0.0.1:5269"
-        run: npm run e2e
+        shell: pwsh
+        run: |
+          $env:E2E_BASE_URL="http://127.0.0.1:5269"
+          npx playwright test --reporter=html,line
 
       - name: Upload Playwright report
         if: always()

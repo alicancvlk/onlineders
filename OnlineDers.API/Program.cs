@@ -80,8 +80,24 @@ builder.Services.AddProblemDetails(options =>
     };
 });
 
+var dbProvider = builder.Configuration["Database:Provider"]
+    ?? Environment.GetEnvironmentVariable("DB_PROVIDER");
+
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+{
+    if (string.Equals(dbProvider, "sqlite", StringComparison.OrdinalIgnoreCase))
+    {
+        var sqliteCs = builder.Configuration.GetConnectionString("SqliteConnection")
+            ?? Environment.GetEnvironmentVariable("CONNECTIONSTRINGS__SQLITECONNECTION")
+            ?? "Data Source=online-ders-ci.db";
+        options.UseSqlite(sqliteCs);
+    }
+    else
+    {
+        var sqlServerCs = builder.Configuration.GetConnectionString("DefaultConnection");
+        options.UseSqlServer(sqlServerCs);
+    }
+});
 
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 builder.Services.AddScoped(typeof(OnlineDers.Data.Repositories.IGenericRepository<>), typeof(OnlineDers.Data.Repositories.GenericRepository<>));

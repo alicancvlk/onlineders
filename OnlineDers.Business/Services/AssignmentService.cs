@@ -82,13 +82,18 @@ namespace OnlineDers.Business.Services
             if (course == null) throw new AppException("Course not found", 404);
             if (!isAdmin && course.InstructorId != currentUserId) throw new AppException("You are not allowed to manage this course.", 403);
 
+            if (string.IsNullOrWhiteSpace(dto.Title))
+                throw new AppException("Title is required.", 400);
+            if (!dto.MaxPoint.HasValue)
+                throw new AppException("MaxPoint is required.", 400);
+
             var entity = new Assignment
             {
                 CourseId = courseId,
-                Title = dto.Title,
-                Description = dto.Description,
+                Title = dto.Title!,
+                Description = dto.Description ?? string.Empty,
                 DueDate = dto.DueDateUtc,
-                MaxPoint = dto.MaxPoint
+                MaxPoint = dto.MaxPoint.Value
             };
             await _uow.Assignments.AddAsync(entity, ct);
             await _uow.SaveChangesAsync(ct);

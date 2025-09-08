@@ -7,7 +7,6 @@ using OnlineDers.DTOs.Courses;
 using OnlineDers.DTOs.Enrollments;
 using OnlineDers.DTOs.Lessons;
 using OnlineDers.DTOs.Quiz;
-using OnlineDers.DTOs.Submissions;
 using OnlineDers.Entities;
 
 namespace OnlineDers.API.Mapping
