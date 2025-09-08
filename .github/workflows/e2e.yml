@@ -1,0 +1,66 @@
+name: E2E
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install FE deps
+        working-directory: OnlineDers-frontend
+        run: npm ci
+
+      - name: Install Playwright
+        working-directory: OnlineDers-frontend
+        run: npx playwright install --with-deps
+
+      - name: Build FE
+        working-directory: OnlineDers-frontend
+        run: npm run build
+
+      - name: Copy FE dist to API wwwroot
+        run: node tools/copy-dist-to-api.js
+
+      - name: Publish API
+        run: dotnet publish OnlineDers.API -c Release -p:PublishProfile=FolderProfile
+
+      - name: Start API (Development, RateLimit off)
+        shell: pwsh
+        run: |
+          cd publish
+          $env:ASPNETCORE_ENVIRONMENT="Development"
+          $env:RATELIMIT__ENABLED="false"
+          $env:ASPNETCORE_URLS="http://127.0.0.1:5269"
+          $env:CONNECTIONSTRINGS__DEFAULTCONNECTION="Server=(localdb)\MSSQLLocalDB;Database=OnlineDersProjesi;Trusted_Connection=True;TrustServerCertificate=True"
+          $env:JWT__SECRET="dummy-secret-1234567890"
+          Start-Process -FilePath "dotnet" -ArgumentList "OnlineDers.API.dll" -NoNewWindow
+          $ok=$false
+          for ($i=0; $i -lt 40; $i++) {
+            try {
+              Invoke-RestMethod http://127.0.0.1:5269/health | Out-Null
+              $ok=$true; break
+            } catch { Start-Sleep -Seconds 2 }
+          }
+          if (-not $ok) { throw "API health failed" }
+
+      - name: Run E2E
+        working-directory: OnlineDers-frontend
+        env:
+          E2E_BASE_URL: "http://127.0.0.1:5269"
+        run: npm run e2e
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: OnlineDers-frontend/playwright-report

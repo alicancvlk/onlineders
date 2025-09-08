@@ -1,0 +1,200 @@
+###
+@host = http://localhost:5046
+@json = application/json
+@auth = Bearer {{token}}
+
+### RateLimit — login 6x → last 429
+@host = http://localhost:5269
+
+# İlk 5 deneme: 200/401 beklenebilir (geçersiz parola veriyoruz ki hesap kilitlenmesin)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{"email":"ogrenci@onlineders.local","password":"WRONG_1"}
+
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{"email":"ogrenci@onlineders.local","password":"WRONG_2"}
+
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{"email":"ogrenci@onlineders.local","password":"WRONG_3"}
+
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{"email":"ogrenci@onlineders.local","password":"WRONG_4"}
+
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{"email":"ogrenci@onlineders.local","password":"WRONG_5"}
+
+# 6. deneme → 429 Too Many Requests + ProblemDetails
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{"email":"ogrenci@onlineders.local","password":"WRONG_6"}
+
+### 1) Login (student)
+POST {{host}}/api/auth/login
+Content-Type: {{json}}
+
+{
+  "email": "ogrenci@onlineders.local",
+  "password": "Ogrenci*123"
+}
+
+
+### 2) Courses list (anon da çalışır)
+GET {{host}}/api/courses
+
+### 3) My enrollments (auth)
+GET {{host}}/api/enrollments/my
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJlNGQ0MWZmMS00YzIyLTRlNGEtYmI4NC1mNjI4OWRiYzQ5OWMiLCJlbWFpbCI6Im9ncmVuY2lAb25saW5lZGVycy5sb2NhbCIsImh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vd3MvMjAwOC8wNi9pZGVudGl0eS9jbGFpbXMvcm9sZSI6IsOWxJ9yZW5jaSIsImV4cCI6MTc1Njk5NzY3MCwiaXNzIjoiT25saW5lRGVycyIsImF1ZCI6Ik9ubGluZURlcnNDbGllbnQifQ.MyaMVlF4BX5eM6o_QdU8Qi1lBFBXcTvUAxeGuinvwZ8
+
+### 4) Course detail (ilk listedeki id’yi kullan)
+# GET {{host}}/api/courses/REPLACE_GUID_HERE
+
+### 5) Comments list + rating (anon)
+# GET {{host}}/api/courses/REPLACE_GUID_HERE/comments
+# GET {{host}}/api/courses/REPLACE_GUID_HERE/rating
+
+### 6) Add comment (auth)
+# POST {{host}}/api/courses/REPLACE_GUID_HERE/comments
+# Authorization: {{auth}}
+# Content-Type: {{json}}
+#
+# {
+#   "rating": 5,
+#   "commentText": "Harika kurs!"
+# }
+
+
+### 0) Ortak değişkenler ###
+@host = http://localhost:5269
+@json = application/json
+@auth = Bearer {{token}}
+
+### 1) Login (student) ###
+POST {{host}}/api/auth/login
+Content-Type: {{json}}
+
+{
+  "email": "ogrenci@onlineders.local",
+  "password": "Ogrenci*123"
+}
+> {%
+const data = JSON.parse(response.body);
+const token = data.token || data.accessToken || data.jwt;
+if (token) client.global.set("token", token);
+%}
+
+### 2) Kurs listesinden ilk kursu seç ###
+GET {{host}}/api/courses
+> {%
+const arr = JSON.parse(response.body);
+const first = Array.isArray(arr?.items) ? arr.items[0] : Array.isArray(arr) ? arr[0] : null;
+if (first?.id) client.global.set("courseId", first.id);
+%}
+
+### 3) Bu kursun ödevlerinden ilkini seç ###
+GET {{host}}/api/courses/{{courseId}}/assignments?page=1&pageSize=5
+> {%
+const data = JSON.parse(response.body);
+const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+if (items[0]?.id) client.global.set("assignmentId", items[0].id);
+%}
+
+### 4) Öğrenci: bu ödeve gönderim oluştur ###
+POST {{host}}/api/assignments/{{assignmentId}}/submissions
+Authorization: {{auth}}
+Content-Type: {{json}}
+
+{
+  "textAnswer": "REST smoke testi - otomatik gönderim"
+}
+> {%
+const body = JSON.parse(response.body || "{}");
+if (body?.id) client.global.set("submissionId_student", body.id);
+%}
+
+### 5) Login (instructor) ###
+POST {{host}}/api/auth/login
+Content-Type: {{json}}
+
+{
+  "email": "hoca@onlineders.local",
+  "password": "Hoca*123"
+}
+> {%
+const data = JSON.parse(response.body);
+const token = data.token || data.accessToken || data.jwt;
+if (token) client.global.set("token", token); // Eğitmen token'ı ile override
+%}
+
+### 6) Eğitmen: bu ödevin gönderimlerini listele ve ilk gönderimi al ###
+GET {{host}}/api/assignments/{{assignmentId}}/submissions?page=1&pageSize=5
+Authorization: {{auth}}
+> {%
+const data = JSON.parse(response.body);
+const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+if (items[0]?.id) client.global.set("submissionId", items[0].id);
+%}
+
+### 7) Eğitmen: gönderime puan ver (ör. 80) ###
+PATCH {{host}}/api/submissions/{{submissionId}}/score
+Authorization: {{auth}}
+Content-Type: {{json}}
+
+{
+  "score": 80,
+  "feedback": "Gayet iyi."
+}
+
+### 8) Login (student) — tekrar öğrenci token'ına dön ###
+POST {{host}}/api/auth/login
+Content-Type: {{json}}
+
+{
+  "email": "ogrenci@onlineders.local",
+  "password": "Ogrenci*123"
+}
+> {%
+const data = JSON.parse(response.body);
+const token = data.token || data.accessToken || data.jwt;
+if (token) client.global.set("token", token);
+%}
+
+### 9) Quiz sorularını al ve dinamik cevapları hazırla ###
+GET {{host}}/api/courses/{{courseId}}/quiz-questions
+Authorization: {{auth}}
+> {%
+const data = JSON.parse(response.body);
+const items = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+// Basit strateji: her sorunun ilk seçeneğini işaretle
+const answers = items.map(q => {
+  const qId = q.id || q.questionId;
+  const opts = Array.isArray(q.options) ? q.options : (Array.isArray(q.choices) ? q.choices : []);
+  const firstOpt = opts[0];
+  const optId = firstOpt ? (firstOpt.id || firstOpt.optionId) : null;
+  return { questionId: qId, selectedOptionIds: optId ? [optId] : [] };
+}).filter(x => x.questionId);
+client.global.set("answers", JSON.stringify(answers));
+%}
+
+### 10) Quiz'i gönder ###
+POST {{host}}/api/courses/{{courseId}}/quiz/submit
+Authorization: {{auth}}
+Content-Type: {{json}}
+
+{
+  "answers": {{answers}}
+}
+
+### 11) (Opsiyonel) Kendi quiz sonucunu getir ###
+GET {{host}}/api/courses/{{courseId}}/quiz/my-result
+Authorization: {{auth}}
+

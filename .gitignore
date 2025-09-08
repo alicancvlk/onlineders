@@ -1,0 +1,18 @@
+﻿# .NET
+bin/
+obj/
+**/publish/
+**/wwwroot/
+
+# Node/React
+node_modules/
+dist/
+OnlineDers-frontend/playwright-report/
+OnlineDers-frontend/test-results/
+
+# Logs
+Logs/
+*.log
+
+# Misc
+.DS_Store
